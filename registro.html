@@ -131,6 +131,18 @@
     <div class="dot">✂</div><div class="dot">✂</div><div class="dot">✂</div><div class="dot">✂</div><div class="dot">✂</div>
   </div>
 
+  <div id="buscarCard" style="background:var(--surface-container);border:1px solid var(--outline-variant);border-radius:var(--radius-lg);padding:18px;margin-bottom:14px;">
+    <div style="font-size:.88rem;font-weight:700;margin-bottom:10px;color:var(--on-surface);">¿Ya tienes tarjeta? Búscala por teléfono</div>
+    <div style="display:-webkit-flex;display:flex;gap:8px;">
+      <input id="fBuscarTel" type="tel" placeholder="Ej. 9811234567" inputmode="numeric" maxlength="15"
+        style="flex:1;padding:11px;border-radius:var(--radius-md);border:1px solid var(--outline-variant);background:var(--surface-high);color:var(--on-surface);font-family:inherit;font-size:.95rem;">
+      <button onclick="buscarPorTel()" style="padding:11px 16px;border:none;border-radius:var(--radius-md);background:var(--secondary-container);color:var(--on-secondary-container);font-weight:700;font-size:.88rem;cursor:pointer;white-space:nowrap;">Buscar</button>
+    </div>
+    <div id="buscarMsg" style="font-size:.78rem;margin-top:8px;display:none;"></div>
+  </div>
+
+  <div style="text-align:center;font-size:.75rem;color:var(--on-surface-muted);margin-bottom:12px;">— o crea una nueva —</div>
+
   <div class="card" id="formCard">
     <label for="fNombre">Tu nombre</label>
     <input id="fNombre" type="text" placeholder="Ej. Juan Pérez" autocomplete="name">
@@ -190,6 +202,61 @@
     if (d.length === 12 && d.indexOf('52') === 0) d = d.substring(2);
     if (d.length === 13 && d.indexOf('521') === 0) d = d.substring(3);
     return d.substring(0, 10);
+  }
+
+  function fetchConTimeout(url, opciones, ms) {
+    opciones = opciones || {};
+    ms = ms || 4000;
+    if (typeof AbortController !== 'undefined') {
+      var ac = new AbortController();
+      setTimeout(function() { ac.abort(); }, ms);
+      opciones.signal = ac.signal;
+    }
+    return fetch(url, opciones);
+  }
+
+  function buscarPorTel() {
+    var tel = normalizarTel(document.getElementById('fBuscarTel').value);
+    var msg = document.getElementById('buscarMsg');
+    if (tel.length !== 10) {
+      msg.style.display = 'block';
+      msg.style.color = '#e57373';
+      msg.textContent = 'Ingresa tu teléfono de 10 dígitos.';
+      return;
+    }
+    var srv = (typeof BARBER33_CONFIG !== 'undefined') ? (BARBER33_CONFIG.servidorNube || BARBER33_CONFIG.servidorLocal || '') : '';
+    if (!srv) {
+      msg.style.display = 'block';
+      msg.style.color = '#e57373';
+      msg.textContent = 'No hay conexión con el servidor.';
+      return;
+    }
+    msg.style.display = 'block';
+    msg.style.color = 'var(--on-surface-muted)';
+    msg.textContent = 'Buscando...';
+    fetchConTimeout(srv + '/api/tarjeta-digital/consulta?tel=' + encodeURIComponent(tel), {}, 8000)
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (!res.ok) {
+          msg.style.color = '#e57373';
+          msg.textContent = 'No encontramos tu tarjeta con ese número. ¿Registraste otro teléfono?';
+          return;
+        }
+        var data = {
+          nombre: res.nombre, tel: res.tel || tel, cumple: res.cumple || '',
+          pagados: res.pagados || 0, canjeados: res.canjeados || 0,
+          hijos: res.hijos || [],
+          nivel: res.nivel || '', nivel_label: res.nivel_label || '',
+          nivel_emoji: res.nivel_emoji || '', nivel_color: res.nivel_color || '',
+          nivel_descuento: res.nivel_descuento || 0
+        };
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch(e) {}
+        irConDatos(data);
+      })
+      .catch(function() {
+        msg.style.color = '#e57373';
+        msg.textContent = 'Error de conexión. Verifica tu internet e intenta de nuevo.';
+      });
   }
 
   // Limpiar +52 y caracteres no numéricos al salir del campo o pegar
